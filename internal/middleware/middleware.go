@@ -3,7 +3,14 @@
 package middleware
 
 import (
+	"context"
+	"log"
 	"net/http"
+	"runtime/debug"
+	"time"
+
+	"gopherledger/internal/auth"
+	"gopherledger/internal/handler"
 )
 
 // Auth проверяет токен из заголовка Authorization и помещает ID пользователя в контекст.
@@ -16,7 +23,21 @@ import (
 //   - передать управление следующему handler или вернуть 401
 func Auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// реализуйте самостоятельно
+		token := r.Header.Get("Authorization")
+		if token == "" {
+			http.Error(w, "не авторизован", http.StatusUnauthorized)
+			return
+		}
+
+		userID, err := auth.ValidateToken(token)
+		if err != nil {
+			http.Error(w, "невалидный токен", http.StatusUnauthorized)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), handler.CtxKeyUserID, userID)
+		
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -26,7 +47,10 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status int
 }
-
+func (r *statusRecorder) WriteHeader(status int) {
+	r.status = status
+	r.ResponseWriter.WriteHeader(status)
+}
 // Logging логирует метод, путь, статус ответа и время выполнения каждого запроса.
 //
 // Что нужно сделать:
@@ -35,7 +59,24 @@ type statusRecorder struct {
 //   - после выполнения handler записать лог
 func Logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// реализуйте самостоятельно
+		start := time.Now()
+
+		recorder := &statusRecorder{
+			ResponseWriter: w,
+			status:         http.StatusOK,
+		}
+
+		next.ServeHTTP(recorder, r)
+
+		duration := time.Since(start)
+
+		log.Printf(
+			"METHOD: %s | PATH: %s | STATUS: %d | DURATION: %v",
+			r.Method,
+			r.URL.Path,
+			recorder.status,
+			duration,
+		)
 	})
 }
 
@@ -47,6 +88,17 @@ func Logging(next http.Handler) http.Handler {
 //   - если паника произошла, залогировать её и отдать 500
 func Recover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// реализуйте самостоятельно
+		defer func() {
+			if err := recover(); err != nil {
+				// Логируем саму ошибку и стек вызовов для отладки
+				log.Printf("ПАНИКА в обработчике: %v\n%s", err, debug.Stack())
+				
+				// Отправляем клиенту 500 ошибку
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte("Внутренняя ошибка сервера"))
+			}
+		}()
+
+		next.ServeHTTP(w, r)
 	})
 }
