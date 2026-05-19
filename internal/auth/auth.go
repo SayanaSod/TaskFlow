@@ -7,7 +7,16 @@
 // Реализуйте этот пакет самостоятельно.
 package auth
 
-import "errors"
+package auth
+
+import (
+	"errors"
+	"fmt"
+	"math/rand"
+	"sync"
+	"time"
+)
+
 
 // ErrInvalidToken возвращается, если токен не найден или недействителен.
 var ErrInvalidToken = errors.New("недействительный токен")

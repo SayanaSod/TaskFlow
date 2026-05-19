@@ -72,7 +72,7 @@ func writeError(w http.ResponseWriter, status int, code, userMsg string, interna
 		Code:    code,
 		Message: userMsg,
 	})
-	
+}
 
 // writeJSON записывает успешный JSON-ответ.
 func writeJSON(w http.ResponseWriter, status int, v any) {

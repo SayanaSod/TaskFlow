@@ -5,7 +5,6 @@ package router
 import (
 	"net/http"
 
-	"github.com/go-chi/chi/v5"
 	"gopherledger/internal/handler"
 	"gopherledger/internal/middleware"
 )
@@ -26,31 +25,23 @@ import (
 //	GET  /api/user/withdrawals
 //	POST /api/stats/export
 func New(h *handler.Handler) http.Handler {
-	r := chi.NewRouter()
+	mux := http.NewServeMux()
 
-	r.Use(middleware.Recover)
-	r.Use(middleware.Logging)
+	mux.HandleFunc("POST /api/user/register", h.Register)
+	mux.HandleFunc("POST /api/user/login", h.Login)
 
-	r.Route("/api/user", func(r chi.Router) {
-		r.Post("/register", h.Register)
-		r.Post("/login", h.Login)
-
-		r.Group(func(r chi.Router) {
-			r.Use(middleware.Auth) 
-
-			r.Post("/orders", h.CreateOrder)
-			r.Get("/orders", h.GetOrders)
-			r.Get("/balance", h.GetBalance)
-			r.Post("/balance/withdraw", h.Withdraw)
-		})
-	})
-
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.Auth)
-		r.Get("/api/user/withdrawals", h.GetWithdrawals)
+	mux.Handle("POST /api/user/orders", middleware.Auth(http.HandlerFunc(h.CreateOrder)))
+	mux.Handle("GET /api/user/orders", middleware.Auth(http.HandlerFunc(h.GetOrders)))
+	mux.Handle("GET /api/user/balance", middleware.Auth(http.HandlerFunc(h.GetBalance)))
+	mux.Handle("POST /api/user/balance/withdraw", middleware.Auth(http.HandlerFunc(h.Withdraw)))
+	mux.Handle("GET /api/user/withdrawals", middleware.Auth(http.HandlerFunc(h.GetWithdrawals)))
 	
-		r.Post("/api/stats/export", h.ExportStats)
-	})
+	// Статистика
+	mux.Handle("POST /api/stats/export", middleware.Auth(http.HandlerFunc(h.ExportStats)))
 
-	return r
+	var finalHandler http.Handler = mux
+	finalHandler = middleware.Logging(finalHandler)
+	finalHandler = middleware.Recover(finalHandler)
+
+	return finalHandler
 }

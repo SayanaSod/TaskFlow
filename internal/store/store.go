@@ -225,7 +225,9 @@ func (s *Store) GetSystemStats() (*domain.SystemStats, error) {
 
 	for _, order := range s.orders {
 		stats.OrdersByStatus[order.Status]++
-		stats.TotalAccrual += order.Accrual
+		if order.Accrual != nil { 
+			stats.TotalAccrual += *order.Accrual
+		}
 	}
 
 	for _, balance := range s.balances {
