@@ -22,33 +22,40 @@ type Config struct {
 }
 
 var (
-	ErrConfNotFound = errors.New("Файл config.yaml не найден")
-	ErrEmptyField   = errors.New("В конфигурационном файле не указан")
-	ErrInvalidPort  = errors.New("Порт должен быть в диапозоне 1-65535")
+	//ErrConfNotFound = errors.New("Файл config.yaml не найден")
+	//ErrEmptyField   = errors.New("В конфигурационном файле не указан")
+	ErrInvalidPort = errors.New("Порт должен быть в диапозоне 1-65535")
 )
 
-func (c *Config) Validate() []error {
-	var errors []error
+func (c *Config) FillDefaultsAndValidate() (*Config, error) {
 	if c.Server == "" {
-		errors = append(errors, fmt.Errorf("%w server_host", ErrEmptyField))
+		c.Server = "local_host"
 	}
 	if c.Port == 0 {
-		errors = append(errors, fmt.Errorf("%w server_port", ErrEmptyField))
+		c.Port = 8080
 	} else {
 		if c.Port < 0 || c.Port > 65535 {
-			errors = append(errors, ErrInvalidPort)
+			return nil, ErrInvalidPort
 		}
 	}
 	if c.LogLevel == "" {
-		errors = append(errors, fmt.Errorf("%w log_level", ErrEmptyField))
+		c.LogLevel = "info"
 	}
 	if c.Interval == 0 {
-		errors = append(errors, fmt.Errorf("%w accrual_interval_seconds", ErrEmptyField))
+		c.Interval = 3
 	}
 	if c.Workers == 0 {
-		errors = append(errors, fmt.Errorf("%w worker_concurrency", ErrEmptyField))
+		c.Workers = 5
 	}
-	return errors
+	return c, nil
+}
+
+var DefaultConfig = Config{
+	Server:   "localhost",
+	Port:     8080,
+	LogLevel: "info",
+	Interval: 3,
+	Workers:  5,
 }
 
 // Load читает конфигурацию из файла config.yaml.
@@ -56,10 +63,10 @@ func (c *Config) Validate() []error {
 func Load() (*Config, error) {
 	file, err := os.Open("config.yaml")
 	if err != nil {
-		return nil, ErrConfNotFound
+		return &DefaultConfig, nil
 	}
 	defer file.Close()
-	cfg := Config{}
+	cfg := &Config{}
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -85,9 +92,9 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("Произошла ошибка на этапе чтения файла config.yaml: %w", err)
 		}
 	}
-	errs := cfg.Validate()
-	if len(errs) > 0 {
-		return nil, errors.Join(errs...)
+	cfg, err = cfg.FillDefaultsAndValidate()
+	if err != nil {
+		return nil, err
 	}
-	return &cfg, nil
+	return cfg, nil
 }
