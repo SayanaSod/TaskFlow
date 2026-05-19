@@ -33,6 +33,7 @@ type Repository interface {
 	GetWithdrawals(userID int64) ([]*domain.Withdrawal, error)
 	GetOrdersForProcessing() ([]domain.Order, error)
 	UpdateOrderStatus(number, status string, accrual float64) error
+	GetSystemStats() (*domain.SystemStats, error)
 }
 
 type Service struct {
@@ -124,6 +125,11 @@ func (s *Service) Withdraw(userID int64, number string, sum float64) error {
 func (s *Service) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
 	withdrawals, err := s.repo.GetWithdrawals(userID)
 	return withdrawals, err
+}
+
+// Для статистики в хэндлере
+func (s *Service) GetSystemStats() (*domain.SystemStats, error) {
+	return s.repo.GetSystemStats()
 }
 
 // validateLuhn проверяет контрольную сумму номера заказа по алгоритму Луна.

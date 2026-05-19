@@ -211,3 +211,26 @@ func (s *Store) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
 
 	return withdrawals, nil
 }
+
+// Для Статистики в хэндлере
+func (s *Store) GetSystemStats() (*domain.SystemStats, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	stats := &domain.SystemStats{
+		TotalUsers:     len(s.usersByLogin),
+		TotalOrders:    len(s.orders),
+		OrdersByStatus: make(map[string]int),
+	}
+
+	for _, order := range s.orders {
+		stats.OrdersByStatus[order.Status]++
+		stats.TotalAccrual += order.Accrual
+	}
+
+	for _, balance := range s.balances {
+		stats.TotalWithdrawn += balance.Withdrawn
+	}
+
+	return stats, nil
+}
