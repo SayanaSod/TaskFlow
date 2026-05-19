@@ -4,12 +4,17 @@
 package store
 
 import (
+	"fmt"
 	"gopherledger/internal/domain"
+	"slices"
+	"sync"
+	"time"
 )
 
 // Store хранит все данные приложения в памяти.
 // Добавьте средства защиты конкурентного доступа самостоятельно.
 type Store struct {
+	mu sync.RWMutex
 	// users хранит пользователей по их ID
 	users map[int64]*domain.User
 
@@ -31,57 +36,178 @@ type Store struct {
 
 // New создаёт и возвращает новое пустое хранилище.
 func New() *Store {
-	panic("не реализовано")
+	return &Store{
+		users:        make(map[int64]*domain.User),
+		usersByLogin: make(map[string]*domain.User),
+		orders:       make(map[string]*domain.Order),
+		balances:     make(map[int64]*domain.Balance),
+		withdrawals:  make(map[int64][]*domain.Withdrawal),
+	}
 }
 
 // CreateUser добавляет нового пользователя.
 // Возвращает domain.ErrUserExists если логин уже занят.
 func (s *Store) CreateUser(login, passwordHash string) (*domain.User, error) {
-	panic("не реализовано")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, exists := s.usersByLogin[login]; exists {
+		return nil, domain.ErrUserExists
+	}
+	s.nextID++
+	user := &domain.User{
+		ID:           s.nextID,
+		Login:        login,
+		PasswordHash: passwordHash,
+	}
+	s.usersByLogin[login] = user
+	s.balances[user.ID] = &domain.Balance{
+		Current:   0,
+		Withdrawn: 0,
+	}
+	return user, nil
 }
 
 // GetUserByLogin возвращает пользователя по логину.
 // Возвращает domain.ErrUserNotFound если пользователь не найден.
 func (s *Store) GetUserByLogin(login string) (*domain.User, error) {
-	panic("не реализовано")
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	user, exists := s.usersByLogin[login]
+	if !exists {
+		return nil, domain.ErrUserNotFound
+	}
+	return user, nil
 }
 
 // CreateOrder добавляет новый заказ для пользователя.
 // Возвращает domain.ErrOrderOwnedByUser если этот пользователь уже загружал этот номер.
 // Возвращает domain.ErrOrderExists если номер принадлежит другому пользователю.
 func (s *Store) CreateOrder(userID int64, number string) (*domain.Order, error) {
-	panic("не реализовано")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	order, exists := s.orders[number]
+	if exists {
+		if order.UserID == userID {
+			return nil, domain.ErrOrderOwnedByUser
+		} else {
+			return nil, domain.ErrOrderExists
+		}
+	}
+	s.nextID++
+	order = &domain.Order{
+		ID:         s.nextID,
+		UserID:     userID,
+		Number:     number,
+		Status:     "NEW",
+		UploadedAt: time.Now(),
+	}
+	s.orders[number] = order
+	return order, nil
 }
 
 // GetUserOrders возвращает все заказы пользователя, сначала новые.
+// Возвращаю пустой срез при нуле заказов
 func (s *Store) GetUserOrders(userID int64) ([]domain.Order, error) {
-	panic("не реализовано")
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	result := make([]domain.Order, 0)
+	for _, order := range s.orders {
+		if order.UserID == userID {
+			result = append(result, *order)
+		}
+	}
+	slices.SortFunc(result, func(a, b domain.Order) int {
+		return b.UploadedAt.Compare(a.UploadedAt)
+	})
+
+	return result, nil
 }
 
 // GetOrdersForProcessing возвращает все заказы в статусе NEW или PROCESSING.
+// Возвращаю пустой срез при нуле заказов
 func (s *Store) GetOrdersForProcessing() ([]domain.Order, error) {
-	panic("не реализовано")
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	result := make([]domain.Order, 0)
+	for _, order := range s.orders {
+		if order.Status == "NEW" || order.Status == "PROCESSING" {
+			result = append(result, *order)
+		}
+	}
+	return result, nil
 }
 
 // UpdateOrderStatus обновляет статус и начисление заказа.
 // Если статус PROCESSED и accrual > 0, баланс пользователя пополняется.
 func (s *Store) UpdateOrderStatus(number, status string, accrual float64) error {
-	panic("не реализовано")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	order, exists := s.orders[number]
+	if !exists {
+		return domain.ErrInvalidOrder
+	}
+	order.Status = status
+	if status == "PROCESSED" && accrual > 0 {
+		order.Accrual = accrual
+		balance, exists := s.balances[order.UserID]
+		if !exists {
+			return domain.ErrUserNotFound
+		}
+		balance.Current += accrual
+	}
+	return nil
 }
 
 // GetBalance возвращает баланс пользователя.
-func (s *Store) GetBalance(userID int64) (domain.Balance, error) {
-	panic("не реализовано")
+func (s *Store) GetBalance(userID int64) (*domain.Balance, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	balance, exists := s.balances[userID]
+	if !exists {
+		return nil, fmt.Errorf("Баланс не найден, т.к. %w", domain.ErrUserNotFound)
+	}
+	return balance, nil
 }
 
 // Withdraw списывает сумму с баланса и записывает операцию.
 // Возвращает domain.ErrInsufficientFunds если баланса не хватает.
 // Обе операции должны быть атомарны: либо обе успешны, либо ни одна.
 func (s *Store) Withdraw(userID int64, orderNumber string, sum float64) error {
-	panic("не реализовано")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	balance, exists := s.balances[userID]
+	if !exists {
+		return domain.ErrUserNotFound
+	}
+	if balance.Current < sum {
+		return domain.ErrInsufficientFunds
+	}
+	balance.Current -= sum
+	balance.Withdrawn += sum
+	s.nextID++
+	withdrawal := &domain.Withdrawal{
+		ID:          s.nextID,
+		UserID:      userID,
+		OrderNumber: orderNumber,
+		Sum:         sum,
+		ProcessedAt: time.Now(),
+	}
+	s.withdrawals[userID] = append(s.withdrawals[userID], withdrawal)
+	return nil
 }
 
 // GetWithdrawals возвращает историю списаний пользователя, сначала новые.
-func (s *Store) GetWithdrawals(userID int64) ([]domain.Withdrawal, error) {
-	panic("не реализовано")
+// Если ничего не нашлось, возвращается пустой срез
+func (s *Store) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	withdrawals := s.withdrawals[userID]
+	if len(withdrawals) == 0 {
+		return []*domain.Withdrawal{}, nil
+	}
+	slices.SortFunc(withdrawals, func(a, b *domain.Withdrawal) int {
+		return b.ProcessedAt.Compare(a.ProcessedAt)
+	})
+
+	return withdrawals, nil
 }
