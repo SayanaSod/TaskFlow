@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"gopherledger/internal/domain"
 	"gopherledger/internal/store"
+	"gopherledger/internal/auth"
 	"log"
 	"math/rand"
 	"sync"
@@ -48,27 +49,6 @@ func New(repo Repository) *Service {
 	}
 }
 
-type TokenInfo struct {
-	UserID int64
-	ExpiresAt time.Time
-}
-
-var (
-	tokens   = make(map[string]TokenInfo) // Карта: токен -> TokenInfo
-	tokensMu sync.RWMutex             
-)
-
-func GenerateToken(userID int64) string {
-	tokensMu.Lock()
-	defer tokensMu.Unlock()
-	// Элемент случайности
-	randomPart := rand.Uint64()
-	token := fmt.Sprintf("%x.%x", userID, randomPart)
-	tokens[token] = TokenInfo{UserID: userID, ExpiresAt: time.Now().Add(24*time.Hour)}
-	
-	return token
-}
-
 
 // ---------------------------------------------------------------------------
 // Методы бизнес-логики - реализуйте самостоятельно
@@ -88,8 +68,8 @@ func (s *Service) RegisterUser(login, password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	token := GenerateToken(user.ID)
-	return token, nil
+	token, err := auth.GenerateToken(user.ID)
+	return token, err
 }
 
 // LoginUser проверяет учётные данные и возвращает токен аутентификации.
@@ -99,8 +79,8 @@ func (s *Service) LoginUser(login, password string) (string, error) {
 		return "", err
 	}
 	if user.PasswordHash == HashPassword(password) {
-		token := GenerateToken(user.ID)
-		return token, nil
+		token, err := auth.GenerateToken(user.ID)
+		return token, err
 	}
 	return "", domain.ErrInvalidPassword
 }
