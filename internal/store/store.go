@@ -164,7 +164,7 @@ func (s *Store) GetBalance(userID int64) (*domain.Balance, error) {
 	defer s.mu.RUnlock()
 	balance, exists := s.balances[userID]
 	if !exists {
-		return nil, fmt.Errorf("Баланс не найден, т.к. %w", domain.ErrUserNotFound)
+		return balance, fmt.Errorf("Баланс не найден, т.к. %w", domain.ErrUserNotFound)
 	}
 	return balance, nil
 }

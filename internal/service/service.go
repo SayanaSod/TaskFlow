@@ -6,10 +6,15 @@ package service
 
 import (
 	"context"
-	"math/rand"
-	"time"
-
+	"crypto/sha256"
+	"fmt"
 	"gopherledger/internal/domain"
+	"gopherledger/internal/store"
+	"log"
+	"math/rand"
+	"sync"
+	"time"
+	"golang.org/x/sync/errgroup"
 )
 
 // Service реализует бизнес-логику приложения.
@@ -17,18 +22,53 @@ import (
 //
 // processingOrders хранит номера заказов, которые сейчас обрабатываются воркером.
 // Защитите конкурентный доступ к этому полю самостоятельно.
+type Repository interface {
+	CreateUser(login, passwordHash string) (*domain.User, error)
+	GetUserByLogin(login string) (*domain.User, error)
+	GetUserOrders(userID int64) ([]domain.Order, error)
+	GetBalance(userID int64) (*domain.Balance, error)
+	CreateOrder(userID int64, number string) (*domain.Order, error)
+	Withdraw(userID int64, orderNumber string, sum float64) error
+	GetWithdrawals(userID int64) ([]*domain.Withdrawal, error)
+	GetOrdersForProcessing() ([]domain.Order, error)
+	UpdateOrderStatus(number, status string, accrual float64) error
+}
+
 type Service struct {
-	repo             interface{} // замените на свой интерфейс в структуре
+	repo             Repository // замените на свой интерфейс в структуре
+	mu sync.Mutex
 	processingOrders map[string]bool
 }
 
 // New создаёт Service.
-func New(repo interface{}) *Service {
+func New(repo Repository) *Service {
 	return &Service{
 		repo:             repo,
 		processingOrders: make(map[string]bool),
 	}
 }
+
+type TokenInfo struct {
+	UserID int64
+	ExpiresAt time.Time
+}
+
+var (
+	tokens   = make(map[string]TokenInfo) // Карта: токен -> TokenInfo
+	tokensMu sync.RWMutex             
+)
+
+func GenerateToken(userID int64) string {
+	tokensMu.Lock()
+	defer tokensMu.Unlock()
+	// Элемент случайности
+	randomPart := rand.Uint64()
+	token := fmt.Sprintf("%x.%x", userID, randomPart)
+	tokens[token] = TokenInfo{UserID: userID, ExpiresAt: time.Now().Add(24*time.Hour)}
+	
+	return token
+}
+
 
 // ---------------------------------------------------------------------------
 // Методы бизнес-логики - реализуйте самостоятельно
@@ -36,44 +76,98 @@ func New(repo interface{}) *Service {
 
 // RegisterUser регистрирует нового пользователя и возвращает токен аутентификации.
 // Хешируйте пароль перед сохранением с помощью crypto/sha256.
+func HashPassword(password string) string {
+	h := sha256.New()
+	h.Write([]byte(password))
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
 func (s *Service) RegisterUser(login, password string) (string, error) {
-	panic("не реализовано")
+	passwordHash := HashPassword(password)
+	user, err := s.repo.CreateUser(login, passwordHash)
+	if err != nil {
+		return "", err
+	}
+	token := GenerateToken(user.ID)
+	return token, nil
 }
 
 // LoginUser проверяет учётные данные и возвращает токен аутентификации.
 func (s *Service) LoginUser(login, password string) (string, error) {
-	panic("не реализовано")
+	user, err := s.repo.GetUserByLogin(login)
+	if err != nil {
+		return "", err
+	}
+	if user.PasswordHash == HashPassword(password) {
+		token := GenerateToken(user.ID)
+		return token, nil
+	}
+	return "", domain.ErrInvalidPassword
 }
 
 // CreateOrder проверяет номер заказа по алгоритму Луна и сохраняет заказ.
 func (s *Service) CreateOrder(userID int64, number string) (*domain.Order, error) {
-	panic("не реализовано")
+	valid := validateLuhn(number)
+	if !valid {
+		return nil, domain.ErrInvalidOrder
+	}
+	order, err := s.repo.CreateOrder(userID, number)
+	return order, err
 }
 
 // GetUserOrders возвращает все заказы пользователя.
 func (s *Service) GetUserOrders(userID int64) ([]domain.Order, error) {
-	panic("не реализовано")
+	result, err := s.repo.GetUserOrders(userID)
+	return result, err
 }
 
 // GetBalance возвращает текущий баланс пользователя.
 func (s *Service) GetBalance(userID int64) (domain.Balance, error) {
-	panic("не реализовано")
+	result, err := s.repo.GetBalance(userID)
+	if err != nil {
+		return domain.Balance{}, err // Возвращаем пустую структуру и ошибку
+	}
+	return *result, err
 }
 
 // Withdraw проверяет номер заказа по алгоритму Луна и списывает сумму с баланса.
-func (s *Service) Withdraw(userID int64, orderNumber string, sum float64) error {
-	panic("не реализовано")
+func (s *Service) Withdraw(userID int64, number string, sum float64) error {
+	valid := validateLuhn(number)
+	if !valid {
+		return domain.ErrInvalidOrder
+	}
+	err := s.repo.Withdraw(userID, number, sum)
+	return err
 }
 
 // GetWithdrawals возвращает историю списаний пользователя.
-func (s *Service) GetWithdrawals(userID int64) ([]domain.Withdrawal, error) {
-	panic("не реализовано")
+func (s *Service) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
+	withdrawals, err := s.repo.GetWithdrawals(userID)
+	return withdrawals, err
 }
 
 // validateLuhn проверяет контрольную сумму номера заказа по алгоритму Луна.
 // Вызывается при загрузке заказа и при списании баллов.
 func validateLuhn(number string) bool {
-	panic("не реализовано")
+	var sum int
+	parity := len(number) % 2
+	
+	for i, r := range number {
+		if r < '0' || r > '9' {
+			return false 
+		}
+		
+		digit := int(r - '0')
+		if i%2 == parity {
+			digit *= 2
+			if digit > 9 {
+				digit -= 9
+			}
+		}
+		sum += digit
+	}
+	
+	return sum%10 == 0
 }
 
 // ---------------------------------------------------------------------------
@@ -107,13 +201,37 @@ func (s *Service) StartAccrualWorker(ctx context.Context) {
 // Реализуйте самостоятельно.
 func (s *Service) processAllPendingOrders(ctx context.Context) {
 	// TODO: замените interface{} на свой интерфейс и раскомментируйте
-
+	orders, err := s.repo.GetOrdersForProcessing()
+	if err != nil {
+		log.Printf("Воркер: не удалось получить заказы: %v", err)
+		return
+	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(5)
 
 	// TODO: итерируйтесь по заказам, пропускайте те что уже в обработке,
 	// для остальных запускайте s.processOrder через g.Go
 
+	for _, order := range orders {
+		orderNumber := order.Number()
+		s.mu.Lock()
+		if s.processingOrders[orderNumber] {
+			s.mu.Unlock()
+			continue
+		}
+		s.processingOrders[orderNumber] = true
+		s.mu.Unlock()
+		g.Go(func() error {
+			defer func() {
+				s.mu.Lock()
+				delete(s.processingOrders, orderNumber)
+				s.mu.Unlock()
+			}()
+
+			s.processOrder(gctx, orderNumber)
+			return nil
+		})
+	}
 	if err := g.Wait(); err != nil {
 		log.Printf("воркер: ошибка группы: %v", err)
 	}
@@ -124,7 +242,24 @@ func (s *Service) processAllPendingOrders(ctx context.Context) {
 // processOrder обрабатывает один заказ. Реализуйте самостоятельно.
 // Используйте вспомогательные функции ниже для генерации случайных значений.
 func (s *Service) processOrder(ctx context.Context, number string) {
-	panic("не реализовано")
+	select {
+	case <-time.After(randomDelay()):
+	case <-ctx.Done():
+		return 
+	}
+
+	status := "PROCESSED"
+	accrual := randomAccrual()
+
+	if isInvalid() {
+		status = "INVALID"
+		accrual = 0
+	}
+
+	err := s.repo.UpdateOrderStatus(number, status, accrual)
+	if err != nil {
+		log.Printf("Воркер: ошибка обновления заказа %s: %v", number, err)
+	}
 }
 
 // ---------------------------------------------------------------------------
