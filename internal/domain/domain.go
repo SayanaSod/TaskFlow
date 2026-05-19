@@ -24,7 +24,13 @@ var (
 // ---------------------------------------------------------------------------
 // Модели
 // ---------------------------------------------------------------------------
-
+type SystemStats struct {
+	TotalUsers     int            `json:"total_users"`
+	TotalOrders    int            `json:"total_orders"`
+	OrdersByStatus map[string]int `json:"orders_by_status"`
+	TotalAccrual   float64        `json:"total_accrual"`
+	TotalWithdrawn float64        `json:"total_withdrawn"`
+}
 // User представляет зарегистрированного пользователя.
 type User struct {
 	ID           int64
