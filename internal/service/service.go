@@ -8,13 +8,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"gopherledger/internal/domain"
-	"gopherledger/internal/store"
 	"gopherledger/internal/auth"
+	"gopherledger/internal/domain"
 	"log"
 	"math/rand"
 	"sync"
 	"time"
+
 	"golang.org/x/sync/errgroup"
 )
 
@@ -27,6 +27,7 @@ type Repository interface {
 	CreateUser(login, passwordHash string) (*domain.User, error)
 	GetUserByLogin(login string) (*domain.User, error)
 	GetUserOrders(userID int64) ([]domain.Order, error)
+	TopUpBalance(userID int64, cash float64) error
 	GetBalance(userID int64) (*domain.Balance, error)
 	CreateOrder(userID int64, number string) (*domain.Order, error)
 	Withdraw(userID int64, orderNumber string, sum float64) error
@@ -38,7 +39,7 @@ type Repository interface {
 
 type Service struct {
 	repo             Repository // замените на свой интерфейс в структуре
-	mu sync.Mutex
+	mu               sync.Mutex
 	processingOrders map[string]bool
 }
 
@@ -49,7 +50,6 @@ func New(repo Repository) *Service {
 		processingOrders: make(map[string]bool),
 	}
 }
-
 
 // ---------------------------------------------------------------------------
 // Методы бизнес-логики - реализуйте самостоятельно
@@ -102,11 +102,16 @@ func (s *Service) GetUserOrders(userID int64) ([]domain.Order, error) {
 	return result, err
 }
 
+func (s *Service) TopUpBalance(userID int64, cash float64) error {
+	err := s.repo.TopUpBalance(userID, cash)
+	return err
+}
+
 // GetBalance возвращает текущий баланс пользователя.
 func (s *Service) GetBalance(userID int64) (domain.Balance, error) {
 	result, err := s.repo.GetBalance(userID)
 	if err != nil {
-		return domain.Balance{}, err // Возвращаем пустую структуру и ошибку
+		return domain.Balance{}, err
 	}
 	return *result, err
 }
@@ -137,12 +142,12 @@ func (s *Service) GetSystemStats() (*domain.SystemStats, error) {
 func validateLuhn(number string) bool {
 	var sum int
 	parity := len(number) % 2
-	
+
 	for i, r := range number {
 		if r < '0' || r > '9' {
-			return false 
+			return false
 		}
-		
+
 		digit := int(r - '0')
 		if i%2 == parity {
 			digit *= 2
@@ -152,7 +157,7 @@ func validateLuhn(number string) bool {
 		}
 		sum += digit
 	}
-	
+
 	return sum%10 == 0
 }
 
@@ -199,7 +204,7 @@ func (s *Service) processAllPendingOrders(ctx context.Context) {
 	// для остальных запускайте s.processOrder через g.Go
 
 	for _, order := range orders {
-		orderNumber := order.Number()
+		orderNumber := order.Number
 		s.mu.Lock()
 		if s.processingOrders[orderNumber] {
 			s.mu.Unlock()
@@ -223,15 +228,13 @@ func (s *Service) processAllPendingOrders(ctx context.Context) {
 	}
 }
 
-
-
 // processOrder обрабатывает один заказ. Реализуйте самостоятельно.
 // Используйте вспомогательные функции ниже для генерации случайных значений.
 func (s *Service) processOrder(ctx context.Context, number string) {
 	select {
 	case <-time.After(randomDelay()):
 	case <-ctx.Done():
-		return 
+		return
 	}
 
 	status := "PROCESSED"

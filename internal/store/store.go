@@ -158,6 +158,18 @@ func (s *Store) UpdateOrderStatus(number, status string, accrual float64) error 
 	return nil
 }
 
+// TopUpBalance пополняет баланс пользователя
+func (s *Store) TopUpBalance(userID int64, cash float64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	balance, exists := s.balances[userID]
+	if !exists {
+		return fmt.Errorf("Баланс не может быть пополнен, т.к. %w", domain.ErrUserNotFound)
+	}
+	balance.Current += cash
+	return nil
+}
+
 // GetBalance возвращает баланс пользователя.
 func (s *Store) GetBalance(userID int64) (*domain.Balance, error) {
 	s.mu.RLock()
@@ -225,8 +237,8 @@ func (s *Store) GetSystemStats() (*domain.SystemStats, error) {
 
 	for _, order := range s.orders {
 		stats.OrdersByStatus[order.Status]++
-		if order.Accrual != nil { 
-			stats.TotalAccrual += *order.Accrual
+		if order.Accrual != 0 {
+			stats.TotalAccrual += order.Accrual
 		}
 	}
 
