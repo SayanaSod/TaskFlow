@@ -13,6 +13,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -20,64 +21,87 @@ import (
 	"syscall"
 	"time"
 
-	"gopherledger/internal/config"
-	"gopherledger/internal/handler"
-	"gopherledger/internal/router"
+	"gopherledger/internal/config"  // Предполагаем имя пакета
+	"gopherledger/internal/handler" // Предполагаем имя пакета
+	"gopherledger/internal/router"  // Предполагаем имя пакета
 	"gopherledger/internal/service"
 	"gopherledger/internal/store"
 )
 
 func main() {
-	// 1. Загрузить конфигурацию (пакет config)
-	cfg := config.Load()
-	// 2. Создать хранилище (пакет store)
-	repo := store.New()
-	// 3. Создать сервис (пакет service)
-	svc := service.New(repo)
-	// 4. Запустить воркер начислений в горутине (svc.StartAccrualWorker)
-	workerCtx, workerCancel := context.WithCancel(context.Background())
-	defer workerCancel()
-	
+	log.Println("Запуск сервера GopherLedger...")
+
+	//  1. Загрузить конфигурацию (пакет config)
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("Не удалось загрузить конфигурацию: %v", err)
+	}
+
+	//  2. Создать хранилище (пакет store)
+	st := store.New()
+
+	//  3. Создать сервис (пакет service)
+	svc := service.New(st)
+
+	//  4. Запустить воркер начислений в горутине (svc.StartAccrualWorker)
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	defer cancelWorker()
+
 	go func() {
 		log.Println("Запуск воркера начислений...")
 		svc.StartAccrualWorker(workerCtx)
 	}()
 
-	// 5. Создать обработчик и роутер (пакеты handler, router)
+	//  5. Создать обработчик и роутер (пакеты handler, router)
 	h := handler.New(svc)
 	r := router.New(h)
 
-	// 6. Запустить HTTP-сервер
-	srv := &http.Server{
-		Addr:         cfg.RunAddr,
-		Handler:      r,
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 10 * time.Second,
+	//  6. Запустить HTTP-сервер
+	serverAddr := fmt.Sprintf("%s:%d", cfg.Server, cfg.Port)
+
+	server := &http.Server{
+		Addr:    serverAddr,
+		Handler: r,
 	}
 
+	// Канал для отслеживания ошибок запуска сервера
+	serverErrors := make(chan error, 1)
+
+	// Запуск HTTP-сервер в отдельной горутине, чтобы он не блокировал main
 	go func() {
-		log.Printf("Запуск сервера на %s", cfg.RunAddr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Fatalf("Ошибка сервера: %v", err)
+		log.Printf("HTTP-сервер запущен на %s", server.Addr)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErrors <- fmt.Errorf("ошибка сервера: %w", err)
 		}
 	}()
 
-	// 7. Реализовать graceful shutdown по сигналам SIGINT и SIGTERM
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	//  7. Реализовать graceful shutdown по сигналам SIGINT и SIGTERM
+	shutdownSignals := make(chan os.Signal, 1)
 
-	<-stop
-	log.Println("Получен сигнал остановки, завершаем работу...")
+	signal.Notify(shutdownSignals, syscall.SIGINT, syscall.SIGTERM)
 
-	workerCancel()
+	// Ловлю ошибки
+	select {
+	case err := <-serverErrors:
+		log.Fatalf("Критическая ошибка при запуске: %v", err)
 
-	// Даю серверу время, чтобы завершить текущие запросы
-	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer shutdownCancel()
+	case sig := <-shutdownSignals:
+		log.Printf("Получен сигнал остановки (%s). Начинаем плавное завершение...", sig)
 
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		log.Fatalf("Ошибка при принудительной остановке сервера: %v", err)
+		log.Println("Остановка фонового воркера...")
+		cancelWorker()
+
+		// 15 секунд на то, чтобы завершить обработку текущих активных HTTP-запросов
+		shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancelShutdown()
+
+		log.Println("Остановка HTTP-сервера...")
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("Ошибка при принудительной остановке сервера: %v", err)
+			// Если сервер не успел остановиться за 15 секунд, закрываю принудительно
+			_ = server.Close()
+		}
 	}
 
-	log.Println("Сервер успешно остановлен.")
+	log.Println("Сервер успешно и плавно остановлен.")
 }

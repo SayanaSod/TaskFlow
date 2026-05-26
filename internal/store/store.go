@@ -225,7 +225,7 @@ func (s *Store) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
 }
 
 // Для Статистики в хэндлере
-func (s *Store) GetSystemStats() (*domain.SystemStats, error) {
+func (s *Store) GetSystemStats() *domain.SystemStats {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
@@ -246,5 +246,5 @@ func (s *Store) GetSystemStats() (*domain.SystemStats, error) {
 		stats.TotalWithdrawn += balance.Withdrawn
 	}
 
-	return stats, nil
+	return stats
 }

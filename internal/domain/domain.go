@@ -12,6 +12,7 @@ import (
 // ---------------------------------------------------------------------------
 
 var (
+	ErrEmptyUser         = errors.New("не оставляйте пустые поля")
 	ErrUserExists        = errors.New("пользователь уже существует")
 	ErrUserNotFound      = errors.New("пользователь не найден")
 	ErrInvalidPassword   = errors.New("неверный пароль")
@@ -31,6 +32,7 @@ type SystemStats struct {
 	TotalAccrual   float64        `json:"total_accrual"`
 	TotalWithdrawn float64        `json:"total_withdrawn"`
 }
+
 // User представляет зарегистрированного пользователя.
 type User struct {
 	ID           int64

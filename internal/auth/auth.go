@@ -7,8 +7,6 @@
 // Реализуйте этот пакет самостоятельно.
 package auth
 
-package auth
-
 import (
 	"errors"
 	"fmt"
@@ -17,7 +15,6 @@ import (
 	"time"
 )
 
-
 // ErrInvalidToken возвращается, если токен не найден или недействителен.
 var ErrInvalidToken = errors.New("недействительный токен")
 
@@ -25,13 +22,13 @@ var ErrInvalidToken = errors.New("недействительный токен")
 // и сохраняет связь токен -> userID внутри пакета.
 
 type TokenInfo struct {
-	UserID int64
+	UserID    int64
 	ExpiresAt time.Time
 }
 
 var (
 	tokens   = make(map[string]TokenInfo) // Карта: токен -> TokenInfo
-	tokensMu sync.RWMutex             
+	tokensMu sync.RWMutex
 )
 
 func GenerateToken(userID int64) (string, error) {
@@ -40,8 +37,8 @@ func GenerateToken(userID int64) (string, error) {
 	// Элемент случайности
 	randomPart := rand.Uint64()
 	token := fmt.Sprintf("%x.%x", userID, randomPart)
-	tokens[token] = TokenInfo{UserID: userID, ExpiresAt: time.Now().Add(24*time.Hour)}
-	
+	tokens[token] = TokenInfo{UserID: userID, ExpiresAt: time.Now().Add(24 * time.Hour)}
+
 	return token, nil
 }
 
@@ -56,7 +53,7 @@ func ValidateToken(token string) (int64, error) {
 	}
 	if time.Now().After(info.ExpiresAt) {
 		// Я понимаю, что это не нужно было, но
-		// мне казалось странным хранить вечный токен, поэтому 
+		// мне казалось странным хранить вечный токен, поэтому
 		// я на прошлом этапе создала срок годности
 		return 0, ErrInvalidToken
 	}

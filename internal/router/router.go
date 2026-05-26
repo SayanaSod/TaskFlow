@@ -27,21 +27,21 @@ import (
 func New(h *handler.Handler) http.Handler {
 	mux := http.NewServeMux()
 
+	// Публичные маршруты
 	mux.HandleFunc("POST /api/user/register", h.Register)
 	mux.HandleFunc("POST /api/user/login", h.Login)
 
+	// Защищённые маршруты
 	mux.Handle("POST /api/user/orders", middleware.Auth(http.HandlerFunc(h.CreateOrder)))
 	mux.Handle("GET /api/user/orders", middleware.Auth(http.HandlerFunc(h.GetOrders)))
 	mux.Handle("GET /api/user/balance", middleware.Auth(http.HandlerFunc(h.GetBalance)))
 	mux.Handle("POST /api/user/balance/withdraw", middleware.Auth(http.HandlerFunc(h.Withdraw)))
 	mux.Handle("GET /api/user/withdrawals", middleware.Auth(http.HandlerFunc(h.GetWithdrawals)))
-	
-	// Статистика
 	mux.Handle("POST /api/stats/export", middleware.Auth(http.HandlerFunc(h.ExportStats)))
 
-	var finalHandler http.Handler = mux
-	finalHandler = middleware.Logging(finalHandler)
-	finalHandler = middleware.Recover(finalHandler)
+	var handler http.Handler = mux
+	handler = middleware.Logging(handler)
+	handler = middleware.Recover(handler)
 
-	return finalHandler
+	return handler
 }

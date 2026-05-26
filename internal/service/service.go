@@ -34,7 +34,7 @@ type Repository interface {
 	GetWithdrawals(userID int64) ([]*domain.Withdrawal, error)
 	GetOrdersForProcessing() ([]domain.Order, error)
 	UpdateOrderStatus(number, status string, accrual float64) error
-	GetSystemStats() (*domain.SystemStats, error)
+	GetSystemStats() *domain.SystemStats
 }
 
 type Service struct {
@@ -64,6 +64,9 @@ func HashPassword(password string) string {
 }
 
 func (s *Service) RegisterUser(login, password string) (string, error) {
+	if login == "" || password == "" {
+		return "", domain.ErrEmptyUser
+	}
 	passwordHash := HashPassword(password)
 	user, err := s.repo.CreateUser(login, passwordHash)
 	if err != nil {
@@ -133,7 +136,7 @@ func (s *Service) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
 }
 
 // Для статистики в хэндлере
-func (s *Service) GetSystemStats() (*domain.SystemStats, error) {
+func (s *Service) GetSystemStats() *domain.SystemStats {
 	return s.repo.GetSystemStats()
 }
 

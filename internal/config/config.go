@@ -22,7 +22,7 @@ type Config struct {
 }
 
 var (
-	//ErrConfNotFound = errors.New("Файл config.yaml не найден")
+	ErrConfNotFound = errors.New("Файл config.yaml не найден")
 	//ErrEmptyField   = errors.New("В конфигурационном файле не указан")
 	ErrInvalidPort = errors.New("Порт должен быть в диапозоне 1-65535")
 )
@@ -63,7 +63,7 @@ var DefaultConfig = Config{
 func Load() (*Config, error) {
 	file, err := os.Open("config.yaml")
 	if err != nil {
-		return &DefaultConfig, nil
+		return &DefaultConfig, ErrConfNotFound
 	}
 	defer file.Close()
 	cfg := &Config{}
