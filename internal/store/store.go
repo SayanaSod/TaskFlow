@@ -130,7 +130,7 @@ func (s *Store) GetOrdersForProcessing() ([]domain.Order, error) {
 	defer s.mu.RUnlock()
 	result := make([]domain.Order, 0)
 	for _, order := range s.orders {
-		if order.Status == "NEW" || order.Status == "PROCESSING" {
+		if order.Status == "NEW" || order.Status == domain.OrderStatusProcessing {
 			result = append(result, *order)
 		}
 	}
@@ -147,7 +147,7 @@ func (s *Store) UpdateOrderStatus(number, status string, accrual float64) error 
 		return domain.ErrInvalidOrder
 	}
 	order.Status = status
-	if status == "PROCESSED" && accrual > 0 {
+	if status == domain.OrderStatusProcessed && accrual > 0 {
 		order.Accrual = accrual
 		balance, exists := s.balances[order.UserID]
 		if !exists {

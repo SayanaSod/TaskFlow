@@ -68,6 +68,9 @@ func writeError(w http.ResponseWriter, status int, code, userMsg string, interna
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
+	if status == http.StatusNoContent {
+		return
+	}
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		log.Printf("writeJSON: %v", err)
 	}
@@ -91,6 +94,7 @@ type registerLoginResponse struct {
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
+		w.WriteHeader(http.StatusMethodNotAllowed)
 		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Разрешён только метод POST!", nil)
 		return
 	}
@@ -112,7 +116,8 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "BAD_REQUEST", "Неизвестная ошибка!", err)
 		return
 	}
-	w.Header().Set("Authorization", token)
+	w.Header().Add("Authorization", token)
+	log.Printf("token: %s", token)
 	writeJSON(w, 200, map[string]string{"message": "Успешная регистрация"})
 }
 
@@ -134,9 +139,12 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	token, err := h.svc.LoginUser(req.Login, req.Password)
 	if err != nil {
 		writeError(w, 401, "UNAUTHORIZED", "Неверные данные", err)
+	} else {
+		w.Header().Add("Authorization", token)
+		log.Printf("token: %s", token)
+		writeJSON(w, 200, map[string]string{"message": "Успешный вход на аккаунт"})
 	}
-	w.Header().Set("Authorization", token)
-	writeJSON(w, 200, map[string]string{"message": "Успешный вход на аккаунт"})
+
 }
 
 // CreateOrder обрабатывает POST /api/user/orders.
@@ -159,6 +167,7 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	var req createOrderResponse
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, 400, "BAD_REQUEST", "Неверный формат JSON", err)
+		return
 	}
 	userID, ok := UserIDFromContext(r.Context())
 	if !ok {
@@ -195,8 +204,36 @@ func (h *Handler) GetOrders(w http.ResponseWriter, r *http.Request) {
 	if err == nil && len(orders) > 0 {
 		writeJSON(w, 200, orders)
 	}
-	writeJSON(w, 204, map[string]string{"info": "No content"})
+	writeJSON(w, 204, nil)
+}
 
+type TopUpRequest struct {
+	Cash float64 `json:"cash"`
+}
+
+// TopUpBalance обрабатывает POST /api/user/balance
+func (h *Handler) TopUpBalance(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Разрешён только метод Get!", nil)
+		return
+	}
+	userID, ok := UserIDFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Пользователь не авторизован", nil)
+		return
+	}
+	var req TopUpRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, 400, "BAD_REQUEST", "Неверный формат JSON", err)
+	}
+	err := h.svc.TopUpBalance(userID, req.Cash)
+	switch err {
+	case nil:
+		writeJSON(w, 200, map[string]string{"message": "Успешное начисление"})
+	case domain.ErrUserNotFound:
+		writeError(w, 401, "UNAUTHORIZED", "Зарегистрируйтесь: у вас не открыт счёт.", err)
+	}
 }
 
 // GetBalance обрабатывает GET /api/user/balance.
@@ -215,7 +252,7 @@ func (h *Handler) GetBalance(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, http.StatusNotFound, "USER_NOT_FOUND", "Пользователь не найден", err)
 	}
-	msg := fmt.Sprintf("Баланс пользователя равен %f", balance)
+	msg := fmt.Sprintf("Баланс пользователя: %.2f. Потрачено: %.2f", balance.Current, balance.Withdrawn)
 	writeJSON(w, 200, map[string]string{"info": msg})
 }
 
@@ -299,7 +336,7 @@ func (h *Handler) ExportStats(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fileName := fmt.Sprintf("stats_%s.json", time.Now().Format("2006-01-02_15-04-05"))
+	fileName := fmt.Sprintf("stats_%s.txt", time.Now().Format("2006-01-02_15-04-05"))
 
 	err = os.WriteFile(fileName, data, 0644)
 	if err != nil {

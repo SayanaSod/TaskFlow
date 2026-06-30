@@ -65,7 +65,7 @@ func main() {
 	}
 
 	// Канал для отслеживания ошибок запуска сервера
-	serverErrors := make(chan error, 1)
+	serverErrors := make(chan error)
 
 	// Запуск HTTP-сервер в отдельной горутине, чтобы он не блокировал main
 	go func() {

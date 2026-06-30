@@ -34,6 +34,7 @@ func New(h *handler.Handler) http.Handler {
 	// Защищённые маршруты
 	mux.Handle("POST /api/user/orders", middleware.Auth(http.HandlerFunc(h.CreateOrder)))
 	mux.Handle("GET /api/user/orders", middleware.Auth(http.HandlerFunc(h.GetOrders)))
+	mux.Handle("POST /api/user/balance", middleware.Auth(http.HandlerFunc(h.TopUpBalance)))
 	mux.Handle("GET /api/user/balance", middleware.Auth(http.HandlerFunc(h.GetBalance)))
 	mux.Handle("POST /api/user/balance/withdraw", middleware.Auth(http.HandlerFunc(h.Withdraw)))
 	mux.Handle("GET /api/user/withdrawals", middleware.Auth(http.HandlerFunc(h.GetWithdrawals)))

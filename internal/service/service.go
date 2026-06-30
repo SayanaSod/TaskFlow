@@ -240,11 +240,11 @@ func (s *Service) processOrder(ctx context.Context, number string) {
 		return
 	}
 
-	status := "PROCESSED"
+	status := domain.OrderStatusProcessed
 	accrual := randomAccrual()
 
 	if isInvalid() {
-		status = "INVALID"
+		status = domain.OrderStatusInvalid
 		accrual = 0
 	}
 

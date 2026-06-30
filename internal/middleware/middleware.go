@@ -18,20 +18,24 @@ import (
 //   - проверить токен через пакет auth
 //   - поместить ID пользователя в контекст запроса
 //   - передать управление следующему handler или вернуть 401
-type contextKey string
 
-const CtxKeyUserID contextKey = "userID"
+import "gopherledger/internal/handler"
+
+//type contextKey string
+//
+//const CtxKeyUserID contextKey = "userID"
 
 func Auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// реализуйте самостоятельно
 		token := r.Header.Get("Authorization")
+		log.Printf("token: %s", token)
 		userID, err := auth.ValidateToken(token)
 		if err != nil {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		ctx := context.WithValue(r.Context(), CtxKeyUserID, userID)
+		ctx := context.WithValue(r.Context(), handler.CtxKeyUserID, userID)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
