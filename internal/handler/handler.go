@@ -177,9 +177,9 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err == nil:
 		writeJSON(w, 202, map[string]string{"message": "Новый заказ принят в обработку"})
-	case errors.Is(err, domain.ErrOrderExists):
-		writeJSON(w, 200, map[string]string{"message": "Заказ уже загружен этим пользователем"})
 	case errors.Is(err, domain.ErrOrderOwnedByUser):
+		writeJSON(w, 200, map[string]string{"message": "Заказ уже загружен этим пользователем"})
+	case errors.Is(err, domain.ErrOrderExists):
 		writeError(w, 409, "CONFLICT", "Заказ принадлежит другому пользователю", err)
 	case errors.Is(err, domain.ErrInvalidOrder):
 		writeError(w, 422, "UNPROCESSABLE_ENTITY", "Номер не прошёл проверку Луна", err)

@@ -4,6 +4,7 @@ package middleware
 
 import (
 	"context"
+	"encoding/json"
 	"gopherledger/internal/auth"
 	"log"
 	"net/http"
@@ -31,7 +32,10 @@ func Auth(next http.Handler) http.Handler {
 		token := r.Header.Get("Authorization")
 		userID, err := auth.ValidateToken(token)
 		if err != nil {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusUnauthorized)
+			err := handler.ErrorResponse{Code: "UNAUTHORIZED", Message: "Вы не авторизованы. Авторизуйтесь, пожалуйста."}
+			_ = json.NewEncoder(w).Encode(err)
 			return
 		}
 		ctx := context.WithValue(r.Context(), handler.CtxKeyUserID, userID)
