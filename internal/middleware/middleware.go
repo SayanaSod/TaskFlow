@@ -29,7 +29,6 @@ func Auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// реализуйте самостоятельно
 		token := r.Header.Get("Authorization")
-		log.Printf("token: %s", token)
 		userID, err := auth.ValidateToken(token)
 		if err != nil {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)

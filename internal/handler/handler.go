@@ -118,7 +118,6 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Add("Authorization", token)
-	log.Printf("token: %s", token)
 	writeJSON(w, 200, map[string]string{"message": "Успешная регистрация"})
 }
 
@@ -142,7 +141,6 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 401, "UNAUTHORIZED", "Неверные данные", err)
 	} else {
 		w.Header().Add("Authorization", token)
-		log.Printf("token: %s", token)
 		writeJSON(w, 200, map[string]string{"message": "Успешный вход на аккаунт"})
 	}
 
