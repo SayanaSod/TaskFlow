@@ -197,12 +197,12 @@ func TestHandler_CreateOrder(t *testing.T) {
 }
 
 // - GetOrders: с заказами, без заказов
-func (f *fakeService) GetUserOrders(userID int64) ([]domain.Order, error) {
+func (f *fakeService) GetUserOrders(userID int64) ([]domain.OrderForList, error) {
 	args := f.Called(userID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).([]domain.Order), args.Error(1)
+	return args.Get(0).([]domain.OrderForList), args.Error(1)
 }
 
 func TestHandler_GetUserOrders(t *testing.T) {
@@ -225,16 +225,14 @@ func TestHandler_GetUserOrders(t *testing.T) {
 		},
 	}
 
-	svc.On("GetUserOrders", int64(1)).Return([]domain.Order{
+	svc.On("GetUserOrders", int64(1)).Return([]domain.OrderForList{
 		{
-			ID:         1,
-			UserID:     1,
-			Number:     "79927398713",
-			Status:     domain.OrderStatusNew,
-			UploadedAt: time.Now(),
+			Number:      "79927398713",
+			Status:      domain.OrderStatusNew,
+			Uploaded_at: time.Now().UTC().Truncate(time.Second),
 		},
 	}, nil)
-	svc.On("GetUserOrders", int64(2)).Return([]domain.Order{}, nil)
+	svc.On("GetUserOrders", int64(2)).Return([]domain.OrderForList{}, nil)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -327,28 +325,26 @@ func TestHandler_Withdraw(t *testing.T) {
 }
 
 // - GetWithdrawals: с записями, без записей
-func (f *fakeService) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
+func (f *fakeService) GetWithdrawals(userID int64) ([]domain.WithdrawalForList, error) {
 	args := f.Called(userID)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).([]*domain.Withdrawal), args.Error(1)
+	return args.Get(0).([]domain.WithdrawalForList), args.Error(1)
 }
 
 func TestHandler_GetWithdrawals(t *testing.T) {
 	svc := new(fakeService)
 	h := New(svc)
 
-	svc.On("GetWithdrawals", int64(1)).Return([]*domain.Withdrawal{
+	svc.On("GetWithdrawals", int64(1)).Return([]domain.WithdrawalForList{
 		{
-			ID:          1,
-			UserID:      1,
-			OrderNumber: "79927398713",
-			Sum:         30,
-			ProcessedAt: time.Now(),
+			Order:        "79927398713",
+			Sum:          30,
+			Processed_at: time.Now().UTC().Truncate(time.Second),
 		},
 	}, nil)
-	svc.On("GetWithdrawals", int64(2)).Return([]*domain.Withdrawal{}, nil)
+	svc.On("GetWithdrawals", int64(2)).Return([]domain.WithdrawalForList{}, nil)
 
 	tests := []struct {
 		name       string

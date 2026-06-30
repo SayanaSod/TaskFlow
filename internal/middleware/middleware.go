@@ -53,25 +53,38 @@ type statusRecorder struct {
 //   - зафиксировать время начала запроса
 //   - обернуть w в statusRecorder для перехвата статус-кода
 //   - после выполнения handler записать лог
-func Logging(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// реализуйте самостоятельно
-		start := time.Now()
-		recorder := &statusRecorder{
-			ResponseWriter: w,
-			status:         http.StatusOK,
-		}
-		next.ServeHTTP(recorder, r)
-		duration := time.Since(start)
-		log.Printf(
-			"METHOD: %s | PATH: %s | STATUS: %d | DURATION: %v",
-			r.Method,
-			r.URL.Path,
-			recorder.status,
-			duration,
-		)
-
-	})
+func Logging(loglevel string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// реализуйте самостоятельно
+			start := time.Now()
+			recorder := &statusRecorder{
+				ResponseWriter: w,
+				status:         http.StatusOK,
+			}
+			next.ServeHTTP(recorder, r)
+			duration := time.Since(start)
+			if loglevel == "debug" {
+				log.Printf(
+					"CLIENT: %s | %s %s | STATUS: %d | DURATION: %v | User-Agent: %s | Auth: %s",
+					r.RemoteAddr,
+					r.Method, r.URL.Path,
+					recorder.status,
+					duration,
+					r.Header.Get("User-Agent"),
+					r.Header.Get("Authorization"),
+				)
+			} else if loglevel == "info" {
+				log.Printf(
+					"METHOD: %s | PATH: %s | STATUS: %d | DURATION: %v",
+					r.Method,
+					r.URL.Path,
+					recorder.status,
+					duration,
+				)
+			}
+		})
+	}
 }
 
 // Recover перехватывает панику внутри handler, логирует её и возвращает

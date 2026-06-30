@@ -99,7 +99,7 @@ func (s *Store) CreateOrder(userID int64, number string) (*domain.Order, error) 
 		UserID:     userID,
 		Number:     number,
 		Status:     "NEW",
-		UploadedAt: time.Now(),
+		UploadedAt: time.Now().UTC().Truncate(time.Second),
 	}
 	s.orders[number] = order
 	return order, nil
@@ -107,17 +107,23 @@ func (s *Store) CreateOrder(userID int64, number string) (*domain.Order, error) 
 
 // GetUserOrders возвращает все заказы пользователя, сначала новые.
 // Возвращаю пустой срез при нуле заказов
-func (s *Store) GetUserOrders(userID int64) ([]domain.Order, error) {
+func (s *Store) GetUserOrders(userID int64) ([]domain.OrderForList, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	result := make([]domain.Order, 0)
+	result := make([]domain.OrderForList, 0)
 	for _, order := range s.orders {
 		if order.UserID == userID {
-			result = append(result, *order)
+			res := domain.OrderForList{
+				Number:      order.Number,
+				Status:      order.Status,
+				Accrual:     order.Accrual,
+				Uploaded_at: order.UploadedAt,
+			}
+			result = append(result, res)
 		}
 	}
-	slices.SortFunc(result, func(a, b domain.Order) int {
-		return b.UploadedAt.Compare(a.UploadedAt)
+	slices.SortFunc(result, func(a, b domain.OrderForList) int {
+		return b.Uploaded_at.Compare(a.Uploaded_at)
 	})
 
 	return result, nil
@@ -202,7 +208,7 @@ func (s *Store) Withdraw(userID int64, orderNumber string, sum float64) error {
 		UserID:      userID,
 		OrderNumber: orderNumber,
 		Sum:         sum,
-		ProcessedAt: time.Now(),
+		ProcessedAt: time.Now().UTC().Truncate(time.Second),
 	}
 	s.withdrawals[userID] = append(s.withdrawals[userID], withdrawal)
 	return nil
@@ -210,18 +216,27 @@ func (s *Store) Withdraw(userID int64, orderNumber string, sum float64) error {
 
 // GetWithdrawals возвращает историю списаний пользователя, сначала новые.
 // Если ничего не нашлось, возвращается пустой срез
-func (s *Store) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
+func (s *Store) GetWithdrawals(userID int64) ([]domain.WithdrawalForList, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	withdrawals := s.withdrawals[userID]
-	if len(withdrawals) == 0 {
-		return []*domain.Withdrawal{}, nil
+	result := make([]domain.WithdrawalForList, 0)
+	for _, withdrawal := range withdrawals {
+		res := domain.WithdrawalForList{
+			Order:        withdrawal.OrderNumber,
+			Sum:          withdrawal.Sum,
+			Processed_at: withdrawal.ProcessedAt,
+		}
+		result = append(result, res)
 	}
-	slices.SortFunc(withdrawals, func(a, b *domain.Withdrawal) int {
-		return b.ProcessedAt.Compare(a.ProcessedAt)
+	if len(withdrawals) == 0 {
+		return result, nil
+	}
+	slices.SortFunc(result, func(a, b domain.WithdrawalForList) int {
+		return b.Processed_at.Compare(a.Processed_at)
 	})
 
-	return withdrawals, nil
+	return result, nil
 }
 
 // Для Статистики в хэндлере

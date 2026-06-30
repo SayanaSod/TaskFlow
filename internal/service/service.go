@@ -26,12 +26,12 @@ import (
 type Repository interface {
 	CreateUser(login, passwordHash string) (*domain.User, error)
 	GetUserByLogin(login string) (*domain.User, error)
-	GetUserOrders(userID int64) ([]domain.Order, error)
+	GetUserOrders(userID int64) ([]domain.OrderForList, error)
 	TopUpBalance(userID int64, cash float64) error
 	GetBalance(userID int64) (*domain.Balance, error)
 	CreateOrder(userID int64, number string) (*domain.Order, error)
 	Withdraw(userID int64, orderNumber string, sum float64) error
-	GetWithdrawals(userID int64) ([]*domain.Withdrawal, error)
+	GetWithdrawals(userID int64) ([]domain.WithdrawalForList, error)
 	GetOrdersForProcessing() ([]domain.Order, error)
 	UpdateOrderStatus(number, status string, accrual float64) error
 	GetSystemStats() *domain.SystemStats
@@ -100,7 +100,7 @@ func (s *Service) CreateOrder(userID int64, number string) (*domain.Order, error
 }
 
 // GetUserOrders возвращает все заказы пользователя.
-func (s *Service) GetUserOrders(userID int64) ([]domain.Order, error) {
+func (s *Service) GetUserOrders(userID int64) ([]domain.OrderForList, error) {
 	result, err := s.repo.GetUserOrders(userID)
 	return result, err
 }
@@ -130,7 +130,7 @@ func (s *Service) Withdraw(userID int64, number string, sum float64) error {
 }
 
 // GetWithdrawals возвращает историю списаний пользователя.
-func (s *Service) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
+func (s *Service) GetWithdrawals(userID int64) ([]domain.WithdrawalForList, error) {
 	withdrawals, err := s.repo.GetWithdrawals(userID)
 	return withdrawals, err
 }

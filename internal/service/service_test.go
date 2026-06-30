@@ -183,12 +183,12 @@ func (f *fakeStore) GetSystemStats() *domain.SystemStats {
 }
 
 // GetUserOrders implements [Repository].
-func (f *fakeStore) GetUserOrders(userID int64) ([]domain.Order, error) {
+func (f *fakeStore) GetUserOrders(userID int64) ([]domain.OrderForList, error) {
 	panic("unimplemented")
 }
 
 // GetWithdrawals implements [Repository].
-func (f *fakeStore) GetWithdrawals(userID int64) ([]*domain.Withdrawal, error) {
+func (f *fakeStore) GetWithdrawals(userID int64) ([]domain.WithdrawalForList, error) {
 	panic("unimplemented")
 }
 

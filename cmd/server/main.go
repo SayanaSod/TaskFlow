@@ -54,7 +54,7 @@ func main() {
 
 	//  5. Создать обработчик и роутер (пакеты handler, router)
 	h := handler.New(svc)
-	r := router.New(h)
+	r := router.New(cfg.LogLevel, h)
 
 	//  6. Запустить HTTP-сервер
 	serverAddr := fmt.Sprintf("%s:%d", cfg.Server, cfg.Port)

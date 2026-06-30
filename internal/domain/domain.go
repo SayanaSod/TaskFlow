@@ -50,10 +50,23 @@ type Order struct {
 	UploadedAt time.Time
 }
 
+type OrderForList struct {
+	Number      string
+	Status      string
+	Accrual     float64
+	Uploaded_at time.Time
+}
+
 // Balance представляет текущий баланс пользователя.
 type Balance struct {
 	Current   float64
 	Withdrawn float64
+}
+
+type WithdrawalForList struct {
+	Order        string
+	Sum          float64
+	Processed_at time.Time
 }
 
 // Withdrawal представляет операцию списания баллов.

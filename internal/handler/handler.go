@@ -8,6 +8,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"gopherledger/internal/domain"
 	"log"
@@ -22,11 +23,11 @@ type Service interface {
 	RegisterUser(login, password string) (string, error)
 	LoginUser(login, password string) (string, error)
 	CreateOrder(userID int64, number string) (*domain.Order, error)
-	GetUserOrders(userID int64) ([]domain.Order, error)
+	GetUserOrders(userID int64) ([]domain.OrderForList, error)
 	TopUpBalance(userID int64, cash float64) error
 	GetBalance(userID int64) (domain.Balance, error)
 	Withdraw(userID int64, number string, sum float64) error
-	GetWithdrawals(userID int64) ([]*domain.Withdrawal, error)
+	GetWithdrawals(userID int64) ([]domain.WithdrawalForList, error)
 	GetSystemStats() *domain.SystemStats
 	StartAccrualWorker(ctx context.Context)
 }
@@ -104,11 +105,11 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := h.svc.RegisterUser(req.Login, req.Password)
-	if err == domain.ErrUserExists {
+	if errors.Is(err, domain.ErrUserExists) {
 		writeError(w, 409, "CONFLICT", "Пользователь с таким логином уже существует", err)
 		return
 	}
-	if err == domain.ErrEmptyUser {
+	if errors.Is(err, domain.ErrEmptyUser) {
 		writeError(w, 422, "UNPROCESSABLE_ENTITY", "Не оставляйте поля пустыми!", err)
 		return
 	}
@@ -175,14 +176,14 @@ func (h *Handler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, err := h.svc.CreateOrder(userID, req.Number)
-	switch err {
-	case nil:
+	switch {
+	case err == nil:
 		writeJSON(w, 202, map[string]string{"message": "Новый заказ принят в обработку"})
-	case domain.ErrOrderExists:
+	case errors.Is(err, domain.ErrOrderExists):
 		writeJSON(w, 200, map[string]string{"message": "Заказ уже загружен этим пользователем"})
-	case domain.ErrOrderOwnedByUser:
+	case errors.Is(err, domain.ErrOrderOwnedByUser):
 		writeError(w, 409, "CONFLICT", "Заказ принадлежит другому пользователю", err)
-	case domain.ErrInvalidOrder:
+	case errors.Is(err, domain.ErrInvalidOrder):
 		writeError(w, 422, "UNPROCESSABLE_ENTITY", "Номер не прошёл проверку Луна", err)
 	}
 }
@@ -228,10 +229,10 @@ func (h *Handler) TopUpBalance(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "BAD_REQUEST", "Неверный формат JSON", err)
 	}
 	err := h.svc.TopUpBalance(userID, req.Cash)
-	switch err {
-	case nil:
+	switch {
+	case err == nil:
 		writeJSON(w, 200, map[string]string{"message": "Успешное начисление"})
-	case domain.ErrUserNotFound:
+	case errors.Is(err, domain.ErrUserNotFound):
 		writeError(w, 401, "UNAUTHORIZED", "Зарегистрируйтесь: у вас не открыт счёт.", err)
 	}
 }
@@ -281,12 +282,12 @@ func (h *Handler) Withdraw(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "BAD_REQUEST", "Неверный формат JSON", err)
 	}
 	err := h.svc.Withdraw(userID, req.Number, req.Sum)
-	switch err {
-	case nil:
-		writeJSON(w, 200, map[string]string{"message": "Успешное списание"})
-	case domain.ErrInsufficientFunds:
+	switch {
+	case err == nil:
+		writeJSON(w, 200, map[string]any{"message": "Успешное списание", "order": req.Number, "sum": req.Sum})
+	case errors.Is(err, domain.ErrInsufficientFunds):
 		writeError(w, 402, "PAYMENT_REQUIRED", "Недостаточно средств", err)
-	case domain.ErrInvalidOrder:
+	case errors.Is(err, domain.ErrInvalidOrder):
 		writeError(w, 422, "UNPROCESSABLE_ENTITY", "Номер не прошёл проверку Луна", err)
 	}
 }

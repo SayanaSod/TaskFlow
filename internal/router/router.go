@@ -24,7 +24,7 @@ import (
 //	POST /api/user/balance/withdraw
 //	GET  /api/user/withdrawals
 //	POST /api/stats/export
-func New(h *handler.Handler) http.Handler {
+func New(loglevel string, h *handler.Handler) http.Handler {
 	mux := http.NewServeMux()
 
 	// Публичные маршруты
@@ -41,7 +41,7 @@ func New(h *handler.Handler) http.Handler {
 	mux.Handle("POST /api/stats/export", middleware.Auth(http.HandlerFunc(h.ExportStats)))
 
 	var handler http.Handler = mux
-	handler = middleware.Logging(handler)
+	handler = middleware.Logging(loglevel)(handler)
 	handler = middleware.Recover(handler)
 
 	return handler
