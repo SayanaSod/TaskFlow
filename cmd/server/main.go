@@ -13,9 +13,9 @@ package main
 import (
 	"context"
 	"fmt"
-	"gopherledger/internal/config"  // Предполагаем имя пакета
-	"gopherledger/internal/handler" // Предполагаем имя пакета
-	"gopherledger/internal/router"  // Предполагаем имя пакета
+	"gopherledger/internal/config"
+	"gopherledger/internal/handler"
+	"gopherledger/internal/router"
 	"gopherledger/internal/service"
 	"gopherledger/internal/store"
 	"log"
