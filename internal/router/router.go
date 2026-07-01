@@ -40,9 +40,7 @@ func New(loglevel string, h *handler.Handler) http.Handler {
 	mux.Handle("GET /api/user/withdrawals", middleware.Auth(http.HandlerFunc(h.GetWithdrawals)))
 	mux.Handle("POST /api/stats/export", middleware.Auth(http.HandlerFunc(h.ExportStats)))
 
-	var handler http.Handler = mux
-	handler = middleware.Logging(loglevel)(handler)
-	handler = middleware.Recover(handler)
+	handler := middleware.Recover(middleware.Logging(loglevel)(mux))
 
 	return handler
 }

@@ -12,20 +12,17 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"log"
-	"net/http"
-	"os"
-	"os/signal"
-	"syscall"
-	"time"
-
 	"gopherledger/internal/config"  // Предполагаем имя пакета
 	"gopherledger/internal/handler" // Предполагаем имя пакета
 	"gopherledger/internal/router"  // Предполагаем имя пакета
 	"gopherledger/internal/service"
 	"gopherledger/internal/store"
+	"log"
+	"net/http"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 func main() {
@@ -64,44 +61,30 @@ func main() {
 		Handler: r,
 	}
 
-	// Канал для отслеживания ошибок запуска сервера
-	serverErrors := make(chan error)
+	//  7. Реализовать graceful shutdown по сигналам SIGINT и SIGTERM
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
 
-	// Запуск HTTP-сервер в отдельной горутине, чтобы он не блокировал main
+	log.Printf("Запускаем сервер на %s...", serverAddr)
+
 	go func() {
-		log.Printf("HTTP-сервер запущен на %s", server.Addr)
-		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			serverErrors <- fmt.Errorf("ошибка сервера: %w", err)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("Ошибка сервера: %v", err)
 		}
 	}()
 
-	//  7. Реализовать graceful shutdown по сигналам SIGINT и SIGTERM
-	shutdownSignals := make(chan os.Signal, 1)
+	log.Println("Сервер запустился.")
 
-	signal.Notify(shutdownSignals, syscall.SIGINT, syscall.SIGTERM)
+	<-ctx.Done()
+	log.Println("Получен сигнал отмены. Завершаем сервер...")
 
-	// Ловлю ошибки
-	select {
-	case err := <-serverErrors:
-		log.Fatalf("Критическая ошибка при запуске: %v", err)
+	cancel()
 
-	case sig := <-shutdownSignals:
-		log.Printf("Получен сигнал остановки (%s). Начинаем плавное завершение...", sig)
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer shutdownCancel()
 
-		log.Println("Остановка фонового воркера...")
-		cancelWorker()
-
-		// 15 секунд на то, чтобы завершить обработку текущих активных HTTP-запросов
-		shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancelShutdown()
-
-		log.Println("Остановка HTTP-сервера...")
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			log.Printf("Ошибка при принудительной остановке сервера: %v", err)
-			// Если сервер не успел остановиться за 15 секунд, закрываю принудительно
-			_ = server.Close()
-		}
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Printf("Ошибка при плавной остановке сервера: %v", err)
 	}
-
 	log.Println("Сервер успешно и плавно остановлен.")
 }
