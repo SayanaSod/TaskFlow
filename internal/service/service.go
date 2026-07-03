@@ -1,4 +1,4 @@
-// Пакет service содержит бизнес-логику приложения.
+// Package service Пакет service содержит бизнес-логику приложения.
 //
 // Взаимодействие с хранилищем осуществляется через интерфейс.
 // Определите этот интерфейс здесь, по месту использования.
@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// Service реализует бизнес-логику приложения.
+// Repository Service реализует бизнес-логику приложения.
 // Замените поле repo в структуре на свой интерфейс.
 //
 // processingOrders хранит номера заказов, которые сейчас обрабатываются воркером.
@@ -55,7 +55,7 @@ func New(repo Repository) *Service {
 // Методы бизнес-логики - реализуйте самостоятельно
 // ---------------------------------------------------------------------------
 
-// RegisterUser регистрирует нового пользователя и возвращает токен аутентификации.
+// HashPassword RegisterUser регистрирует нового пользователя и возвращает токен аутентификации.
 // Хешируйте пароль перед сохранением с помощью crypto/sha256.
 func HashPassword(password string) string {
 	h := sha256.New()
@@ -135,7 +135,7 @@ func (s *Service) GetWithdrawals(userID int64) ([]domain.WithdrawalForList, erro
 	return withdrawals, err
 }
 
-// Для статистики в хэндлере
+// GetSystemStats Для статистики в хэндлере
 func (s *Service) GetSystemStats() *domain.SystemStats {
 	return s.repo.GetSystemStats()
 }

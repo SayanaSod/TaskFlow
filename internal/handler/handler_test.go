@@ -177,7 +177,7 @@ func TestHandler_CreateOrder(t *testing.T) {
 
 	svc.On("CreateOrder", int64(1), "79927398713").Return(&domain.Order{}, nil)
 	svc.On("CreateOrder", int64(1), "123abc").Return(nil, domain.ErrInvalidOrder)
-	svc.On("CreateOrder", int64(2), "79927398713").Return(nil, domain.ErrOrderOwnedByUser)
+	svc.On("CreateOrder", int64(2), "79927398713").Return(nil, domain.ErrOrderExists)
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
